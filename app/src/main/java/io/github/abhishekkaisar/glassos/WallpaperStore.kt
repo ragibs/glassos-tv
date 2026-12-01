@@ -82,7 +82,8 @@ object WallpaperStore {
         return t
     }
 
-    fun decodeCrop(f: File, w: Int, h: Int): Bitmap? {
+    /** [biasY]: where the crop sits in a photo taller than [w] x [h], 0 at its top to 1 at its bottom (centred). */
+    fun decodeCrop(f: File, w: Int, h: Int, biasY: Float = 0.5f): Bitmap? {
         return try {
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(f.path, o)
@@ -94,7 +95,7 @@ object WallpaperStore {
             val cw = (w / scale).toInt()
             val ch = (h / scale).toInt()
             val sx = (src.width - cw) / 2
-            val sy = (src.height - ch) / 2
+            val sy = ((src.height - ch) * biasY).toInt()
             val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             Canvas(out).drawBitmap(src, Rect(sx, sy, sx + cw, sy + ch), Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
             src.recycle()

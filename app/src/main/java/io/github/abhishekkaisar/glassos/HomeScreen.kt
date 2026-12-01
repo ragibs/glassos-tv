@@ -199,7 +199,7 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
             leftX = sw * 60f / 1920f
             topY = sh * 30f / 1080f
             onOpen = { openSlide(it) }
-            openLabel = { s -> s.pkg?.let { p -> HomeShare.apps?.firstOrNull { it.pkg == p }?.label }?.let { "Open in $it" } ?: "Not on your apps" }
+            openLabel = { s -> if (s.kind == Slide.PHOTO) "Start screensaver" else s.pkg?.let { p -> HomeShare.apps?.firstOrNull { it.pkg == p }?.label }?.let { "Open in $it" } ?: "Not on your apps" }
             onFocusDown = { focusDock() }
         }
         root.addView(hero, FrameLayout.LayoutParams(-1, -1))
@@ -377,6 +377,8 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
      * opens the streaming service's app. TMDB gives no app-specific title ids, so TMDB titles open the app.
      */
     private fun openSlide(s: Slide) {
+        // An album photo: OK starts the screensaver, which shows the album full size.
+        if (s.kind == Slide.PHOTO && s.hasTitle) { openScreensaver(); return }
         if (s.kind != Slide.TITLE) return
         val pkg = s.pkg
         if (pkg == null || HomeShare.apps?.any { it.pkg == pkg } == false) {
@@ -499,6 +501,8 @@ class HomeScreen(val ctx: Context, private val host: HomeHost, seed: HomeScreen?
                 val list = slidesFor(id)
                 ui { if (token == wallToken) hero.setSlides(list) }
             }
+            // Another source was chosen while this one was fetched: fetch that one now, not at the next resume.
+            if (prefs.topShelf != src) ui { if (!worker.isShutdown) worker.execute { refreshTitles(prefs.scene, wallToken) } }
         }.apply { priority = Thread.MIN_PRIORITY }.start()
     }
 
