@@ -346,6 +346,7 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
                 // An empty link turns the album off.
                 prefs.synologyLink = ""; prefs.synologyPassword = ""; prefs.synologyAlbum = ""; prefs.synologyCert = ""
                 if (prefs.screensaver == Screensaver.SYNOLOGY) prefs.screensaver = Screensaver.OFF
+                if (prefs.topShelf == HeroRepo.SRC_SYNOLOGY) prefs.topShelf = HeroRepo.SRC_TMDB
                 Synology.clear(context)
                 close()
                 return@navButton
@@ -372,6 +373,7 @@ class SetupView(private val home: HomeScreen) : FrameLayout(home.ctx) {
                     prefs.synologyAlbum = r.album
                     prefs.synologyCert = r.cert
                     prefs.screensaver = Screensaver.SYNOLOGY
+                    HeroRepo.invalidate(context, HeroRepo.SRC_SYNOLOGY)
                     Toast.makeText(context, r.message + " The screensaver shows this album.", Toast.LENGTH_LONG).show()
                     close()
                 }

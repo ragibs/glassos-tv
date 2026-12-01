@@ -160,10 +160,15 @@ object Synology {
         }
     }
 
+    private fun file(ctx: Context, item: Item) = File(imgDir(ctx), "${item.id}_${item.cacheKey.substringAfter('_')}.jpg")
+
+    /** The photo's large thumbnail when it is already on disk; never downloads (the Top Shelf lists these). */
+    fun cachedImage(ctx: Context, item: Item): File? = file(ctx, item).takeIf { it.exists() }
+
     /** The photo's large thumbnail, downloaded once and kept with the last [MAX_FILES] shown. Call off the UI thread. */
     fun image(ctx: Context, item: Item): File? {
         val d = imgDir(ctx)
-        val f = File(d, "${item.id}_${item.cacheKey.substringAfter('_')}.jpg")
+        val f = file(ctx, item)
         if (f.exists()) { f.setLastModified(System.currentTimeMillis()); return f }
         val prefs = Prefs(ctx)
         val link = parse(prefs.synologyLink) ?: return null

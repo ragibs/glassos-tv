@@ -71,6 +71,15 @@ class HeroView(ctx: Context, private val loader: (Slide) -> Loaded?) : View(ctx)
         typeface = Fonts.medium; color = 0xD9FFFFFF.toInt(); textSize = ctx.dp(13f)
         setShadowLayer(ctx.dp(6f), 0f, ctx.dp(1f), 0x80000000.toInt())
     }
+    /** A photo's caption (an album photo): smaller and quieter than a title, so the photo comes first. */
+    private val photoTitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Fonts.medium; color = Color.WHITE; textSize = ctx.dp(18f)
+        setShadowLayer(ctx.dp(8f), 0f, ctx.dp(1f), 0x80000000.toInt())
+    }
+    private val photoSubPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Fonts.regular; color = Color.WHITE; textSize = ctx.dp(11f)
+        setShadowLayer(ctx.dp(6f), 0f, ctx.dp(1f), 0x80000000.toInt())
+    }
     private val hintPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Fonts.medium; color = 0xFF111318.toInt(); textSize = ctx.dp(12f)
     }
@@ -339,9 +348,10 @@ class HeroView(ctx: Context, private val loader: (Slide) -> Loaded?) : View(ctx)
     }
 
     private fun drawTitle(c: Canvas, l: Loaded, alpha: Float) {
-        if (l.slide.kind != Slide.TITLE || alpha <= 0.004f) return
+        if (!l.slide.hasTitle || alpha <= 0.004f) return
         val fa = focus.amount
         val logo = l.logo
+        val photo = l.slide.kind == Slide.PHOTO
         val lift = 1f + 0.05f * fa
         var bottom: Float
         c.save()
@@ -352,21 +362,24 @@ class HeroView(ctx: Context, private val loader: (Slide) -> Loaded?) : View(ctx)
             c.drawBitmap(logo, null, rect, logoPaint)
             bottom = rect.bottom
         } else {
-            titlePaint.alpha = (alpha * 255).toInt()
-            val t = TextUtils.ellipsize(l.slide.title, titlePaint, width * 0.45f, TextUtils.TruncateAt.END).toString()
-            c.drawText(t, leftX, topY - titlePaint.ascent(), titlePaint)
-            bottom = topY + titlePaint.descent() - titlePaint.ascent()
+            val p = if (photo) photoTitlePaint else titlePaint
+            p.alpha = (alpha * if (photo) 230 else 255).toInt()
+            val t = TextUtils.ellipsize(l.slide.title, p, width * 0.45f, TextUtils.TruncateAt.END).toString()
+            c.drawText(t, leftX, topY - p.ascent(), p)
+            bottom = topY + p.descent() - p.ascent()
         }
         c.restore()
         bottom = topY + (bottom - topY) * lift
         // Subtitle under the logo, or when the hero has focus a small white capsule inviting OK.
-        val subY = bottom + dp(20f)
+        val subY = bottom + dp(if (photo) 14f else 20f)
         if (fa > 0.01f) {
             val label = openLabel(l.slide)
             hintPaint.getTextBounds(label, 0, label.length, tmpRect)
             val ph = dp(26f)
             val pw = tmpRect.width() + dp(28f)
-            rect.set(leftX, subY - ph + dp(7f), leftX + pw, subY + dp(7f))
+            // Under the title with a gap: a title slide's pill sits where it always has, a photo's clears its smaller caption.
+            val pt = bottom + dp(if (photo) 12f else 1f)
+            rect.set(leftX, pt, leftX + pw, pt + ph)
             pillPaint.color = Color.WHITE
             pillPaint.alpha = (alpha * fa * 242).toInt()
             c.drawRoundRect(rect, ph / 2, ph / 2, pillPaint)
@@ -382,8 +395,13 @@ class HeroView(ctx: Context, private val loader: (Slide) -> Loaded?) : View(ctx)
                 subShadowStep = q
                 subPaint.setShadowLayer(dp(6f), 0f, dp(1f), alphaOf(android.graphics.Color.BLACK, 0.5f + 0.35f * q / 8f))
             }
-            subPaint.alpha = (alpha * (1f - fa) * 217).toInt()
-            c.drawText(l.slide.subtitle, leftX, subY, subPaint)
+            if (photo) {
+                photoSubPaint.alpha = (alpha * (1f - fa) * 179).toInt()
+                c.drawText(l.slide.subtitle, leftX, subY, photoSubPaint)
+            } else {
+                subPaint.alpha = (alpha * (1f - fa) * 217).toInt()
+                c.drawText(l.slide.subtitle, leftX, subY, subPaint)
+            }
         }
     }
 
