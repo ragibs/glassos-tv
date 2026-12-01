@@ -192,7 +192,8 @@ class SettingsView(private val act: HomeScreen) : FrameLayout(act.ctx) {
             android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
         }
         shelfRow.onClick = {
-            val ids = HeroRepo.SOURCES.map { it.first }
+            // The album is offered once its link is set (Screensaver > Album link).
+            val ids = HeroRepo.SOURCES.map { it.first }.filter { it != HeroRepo.SRC_SYNOLOGY || act.prefs.synologyLink.isNotEmpty() }
             act.setTopShelf(ids[(ids.indexOf(act.prefs.topShelf) + 1) % ids.size])
             updateValues()
         }
@@ -280,7 +281,7 @@ class SettingsView(private val act: HomeScreen) : FrameLayout(act.ctx) {
         captionsRow.valueView.text = if (act.prefs.screensaverCaptions) "On" else "Off"
         if (!updating) showVersion()
         // The link is the album's only: dimmed for the user's own photos and with the screensaver off.
-        albumRow.available = saver == Screensaver.SYNOLOGY
+        albumRow.available = saver == Screensaver.SYNOLOGY || act.prefs.topShelf == HeroRepo.SRC_SYNOLOGY
         val on = saver != Screensaver.OFF
         saverWaitRow.available = on
         saverSecondsRow.available = on

@@ -22,6 +22,9 @@ class Slide(
     /** App that OK on the hero opens (the title's streaming service, when installed). */
     val pkg: String? = null
 ) {
+    /** A title slide, or a photo with a caption (an album photo, shown smaller and without the wash): text top left. */
+    val hasTitle get() = kind == TITLE || title.isNotEmpty()
+
     companion object {
         const val STATIC = 0
         const val PHOTO = 1
@@ -44,8 +47,8 @@ class Loaded(val slide: Slide, val sharp: Bitmap, val blurred: Bitmap, val logo:
 /**
  * Sources for the rotating Top Shelf: trending titles from TMDB with the installed services' titles first (default),
  * TMDB's trending list of the day or the week alone, the Apple TV app's featured titles (unofficial, off by default)
- * or the built-in scenes. Titles are cached on disk and refreshed at most every 6 hours. The user's own photos
- * (copied to private storage) are one of the fallback choices.
+ * the photos of the screensaver's Synology album, or the built-in scenes. Titles are cached on disk and refreshed at
+ * most every 6 hours. The user's own photos (copied to private storage) are one of the fallback choices.
  */
 object HeroRepo {
     /** Fallback choice: the user's own photos in Pictures/Glass. */
@@ -57,9 +60,11 @@ object HeroRepo {
     const val SRC_TMDB_DAY = "tmdb_day"
     const val SRC_TMDB_WEEK = "tmdb_week"
     const val SRC_APPLE = "apple"
+    /** The Synology album set for the screensaver ([Synology]): its photos rotate on the Top Shelf. */
+    const val SRC_SYNOLOGY = "synology"
     const val SRC_SCENES = "scenes"
     val SOURCES = listOf(SRC_TMDB to "TMDB", SRC_TMDB_DAY to "TMDB trending today", SRC_TMDB_WEEK to "TMDB trending this week",
-        SRC_APPLE to "Apple TV (unofficial)", SRC_SCENES to "Built-in scenes")
+        SRC_APPLE to "Apple TV (unofficial)", SRC_SYNOLOGY to "Synology album", SRC_SCENES to "Built-in scenes")
     fun sourceLabel(id: String) = SOURCES.firstOrNull { it.first == id }?.second ?: id
 
     /** The Top Shelf starts in a new order each time GlassOS starts, and keeps it while it runs (both homes agree). */
@@ -68,6 +73,8 @@ object HeroRepo {
     private const val REFRESH_MS = 6 * 3600_000L
     private const val RETRY_MS = 30 * 60_000L
     private const val MAX_TITLES = 8
+    /** Album photos downloaded at each refresh; they add up, to as many as [Synology] keeps on disk. */
+    private const val ALBUM_BATCH = 12
     /** Unofficial: the US storefront of the tv.apple.com web app. It may stop working at any time. */
     private val STOREFRONTS = listOf("143441" to "en-US")
     /** Public key the tv.apple.com web app sends; re-read from the page if Apple rotates it. */
@@ -107,6 +114,7 @@ object HeroRepo {
     /** Titles from the on-disk cache (works offline). */
     fun cachedTitles(ctx: Context, src: String): List<Slide> {
         if (src == SRC_SCENES) return emptyList()
+        if (src == SRC_SYNOLOGY) return albumSlides(ctx)
         val f = File(dir(ctx, src), "titles.json")
         if (!f.exists()) return emptyList()
         return try {
@@ -148,6 +156,7 @@ object HeroRepo {
         if (src == SRC_SCENES) return false
         val d = dir(ctx, src)
         try { File(d, "attempt").writeText(System.currentTimeMillis().toString()) } catch (e: Throwable) { }
+        if (src == SRC_SYNOLOGY) return refreshAlbum(ctx)
         val items = when (src) {
             SRC_TMDB -> Tmdb.fetch(ctx)
             SRC_TMDB_DAY -> Tmdb.fetch(ctx, trending = "day")
@@ -155,6 +164,28 @@ object HeroRepo {
             else -> appleItems(d) ?: return false
         }
         return store(d, items, if (src == SRC_APPLE) "us" else Prefs(ctx).effectiveCountry)
+    }
+
+    /** The album's photos already on disk, with their captions; the photos still to download come with [refreshAlbum]. */
+    private fun albumSlides(ctx: Context): List<Slide> = Synology.cached(ctx).mapNotNull { item ->
+        Synology.cachedImage(ctx, item)?.let { f ->
+            val (title, sub) = Screensaver.caption(item)
+            Slide("y:${item.id}", Slide.PHOTO, art = f, title = title, subtitle = sub)
+        }
+    }.shuffled(java.util.Random(runSeed))
+
+    /**
+     * Lists the album again when its list is old, then downloads [ALBUM_BATCH] of its photos not yet on disk, picked
+     * at random, so the Top Shelf works through the whole album over time. True when a photo was added.
+     */
+    private fun refreshAlbum(ctx: Context): Boolean {
+        if (Prefs(ctx).synologyLink.isEmpty()) return false
+        if (Synology.isStale(ctx)) Synology.refresh(ctx)
+        var added = false
+        for (item in Synology.cached(ctx).filter { Synology.cachedImage(ctx, it) == null }.shuffled().take(ALBUM_BATCH)) {
+            if (Synology.image(ctx, item) != null) added = true
+        }
+        return added
     }
 
     private fun appleItems(d: File): List<Item>? {
@@ -297,7 +328,8 @@ object HeroRepo {
             val wp = WallpaperStore.load(ctx, s.sceneId, w, h)
             Loaded(s, wp.sharp, wp.blurred, null)
         } else {
-            val sharp = s.art?.let { WallpaperStore.decodeCrop(it, w, h) }
+            // An album photo taller than the screen is cut nearer its top, where faces usually are.
+            val sharp = s.art?.let { WallpaperStore.decodeCrop(it, w, h, if (s.key.startsWith("y:")) 0.3f else 0.5f) }
             if (sharp == null) null else {
                 // The glass samples the art without the title wash, so blur first, then bake the wash in.
                 val blurred = Blur.makeBackdrop(sharp)

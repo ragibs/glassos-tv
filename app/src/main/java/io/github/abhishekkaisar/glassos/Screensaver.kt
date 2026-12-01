@@ -63,7 +63,7 @@ object Screensaver {
      * An album photo's title and line under it: its description, else the nearest place name, else the date; then
      * the date and the wider place. Synology gives the time taken as local time, so it is formatted as UTC.
      */
-    private fun caption(item: Synology.Item): Pair<String, String> {
+    fun caption(item: Synology.Item): Pair<String, String> {
         val date = if (item.taken > 0) longDate(item.taken * 1000) else ""
         val place = item.place
         val title = item.description.ifEmpty { place.firstOrNull() ?: date }
